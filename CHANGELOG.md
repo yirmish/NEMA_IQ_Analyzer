@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.1.0 — 2026-12-23
+
+The analysis is unchanged; results are identical to 2.0.6.
+
+### Results link
+- Another program that runs in the browser (for example a QA database) can open the analyzer with
+  `NEMA_IQ_Analyzer.html?link=<token>` and receive the results: after the analysis the button **Send results** passes the
+  results JSON, the CSV and the HTML report to the page that opened the analyzer (`window.postMessage`, inside the
+  browser). Nothing is sent before the click, and nothing goes over the network. Without `?link` the page works as before.
+  See *Use from another program* in the README.
+- `tests/link_check.js` checks the link in a headless browser (new CI job).
+
 ## 2.0.6 — 2026-11-14
 
 The analysis is unchanged; results are identical to 2.0.5.

@@ -42,3 +42,14 @@ jobs:
           node-version: '24'
       - run: pip install -r tests/requirements.txt
       - run: python tests/run_tests.py --jobs 4 --summary "$GITHUB_STEP_SUMMARY"
+
+  results-link:
+    name: Results link (browser)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: node tests/link_check.js
