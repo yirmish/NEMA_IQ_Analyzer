@@ -211,11 +211,43 @@ $('baseBtn').addEventListener('click', () => {
 $('csvBtn').addEventListener('click', () => download(`NEMA_IQ_results_${tag()}.csv`, R.resultsCSV(result), 'text/csv'));
 $('lungBtn').addEventListener('click', () => download(`NEMA_IQ_lung_${tag()}.csv`, R.lungCSV(result), 'text/csv'));
 $('jsonBtn').addEventListener('click', () => download(`NEMA_IQ_results_${tag()}.json`, R.resultsJSON(result), 'application/json'));
-$('htmlBtn').addEventListener('click', () => {
-  const css = document.getElementById('reportCss').textContent;
-  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>NEMA IQ report ${tag()}</title><style>${css}</style></head><body class="standalone">${$('report').innerHTML}</body></html>`;
-  download(`NEMA_IQ_report_${tag()}.html`, html, 'text/html');
-});
+const reportHtml = () => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>NEMA IQ report ${tag()}</title><style>${$('reportCss').textContent}</style></head><body class="standalone">${$('report').innerHTML}</body></html>`;
+$('htmlBtn').addEventListener('click', () => download(`NEMA_IQ_report_${tag()}.html`, reportHtml(), 'text/html'));
+
+// ---------------------------------------------------------------- link to the page that opened this one (?link=<token>)
+// A QA program can open the analyzer with window.open('.../NEMA_IQ_Analyzer.html?link=<token>') and get the results back in
+// the browser (window.postMessage; nothing goes over the network). Every message is { type, token, ... }:
+//   nema-iq/ready     to the opener, on load: version            nema-iq/connect   from the opener: shows the button "Send results"
+//   nema-iq/results   to the opener, only on a click: files      nema-iq/received  from the opener: { ok, message }
+const linkToken = new URLSearchParams(location.search).get('link');
+if (linkToken && window.opener) {
+  let target = null, timer = null;
+  const say = (text, cls) => { $('linkInfo').textContent = text; $('linkInfo').className = 'linkinfo ' + (cls || ''); $('linkInfo').hidden = false; };
+  const post = (type, more, to) => window.opener.postMessage(Object.assign({ type, token: linkToken, version: N.VERSION }, more), to);
+  const noAnswer = 'The page that opened the analyzer does not answer. Save "Full results JSON" and import the file there.';
+  window.addEventListener('message', e => {
+    const d = e.data;
+    if (e.source !== window.opener || !d || d.token !== linkToken) return;
+    if (d.type === 'nema-iq/connect') {
+      target = /^https?:/.test(e.origin) ? e.origin : '*';   // a page opened from disk has no origin that could be named
+      $('sendBtn').hidden = false;
+      say(`Linked to the page that opened the analyzer (${target === '*' ? 'a local file' : target}). After the analysis, click "Send results" above the report. Nothing is sent before that.`);
+    } else if (d.type === 'nema-iq/received' && timer) {
+      clearTimeout(timer); timer = null;
+      say(d.ok ? 'Results received. Continue in the page that opened the analyzer.' : 'The results were not accepted: ' + String(d.message || 'no reason given').slice(0, 300), d.ok ? 'ok' : 'bad');
+    }
+  });
+  $('sendBtn').addEventListener('click', () => {
+    if ($('runBtn').disabled) { say('Wait until the analysis has finished.', 'bad'); return; }
+    if (!window.opener || window.opener.closed) { say(noAnswer, 'bad'); return; }
+    say('Sending…'); clearTimeout(timer); timer = setTimeout(() => { timer = null; say(noAnswer, 'bad'); }, 5000);
+    post('nema-iq/results', { files: [
+      { key: 'json', name: `NEMA_IQ_results_${tag()}.json`, type: 'application/json', text: R.resultsJSON(result) },
+      { key: 'csv', name: `NEMA_IQ_results_${tag()}.csv`, type: 'text/csv', text: R.resultsCSV(result) },
+      { key: 'report', name: `NEMA_IQ_report_${tag()}.html`, type: 'text/html', text: reportHtml() }] }, target);
+  });
+  post('nema-iq/ready', {}, '*');   // holds the version only
+}
 
 // ---------------------------------------------------------------- demo dataset (digital phantom, loaded from the project website; ?demo=1)
 const DEMO_URL = 'demo/NEMA_IQ_demo_digital_phantom.zip', DEMO_PAGE = 'https://yirmish.github.io/NEMA_IQ_Analyzer/NEMA_IQ_Analyzer.html?demo=1';

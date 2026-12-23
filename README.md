@@ -155,6 +155,32 @@ Sources, details and the status of every value are listed in `SOURCES.md`. Addit
 protocol) can be written with `templates/profile_template.json` and loaded with *Load profile JSON…*, or added to
 `scanner_profiles.json` and built into the HTML (see *Building from source*).
 
+## Use from another program
+
+A program that runs in the browser (for example a QA database) can open the analyzer in its own tab and get the results
+back without files:
+
+```js
+const token = crypto.randomUUID();
+const tab = window.open('https://yirmish.github.io/NEMA_IQ_Analyzer/NEMA_IQ_Analyzer.html?link=' + token);
+```
+
+The two pages then exchange messages with `window.postMessage`, inside the browser. Every message is an object with `type`
+and `token`:
+
+| `type` | Direction | Content |
+|---|---|---|
+| `nema-iq/ready` | analyzer → opener, on load | `version` |
+| `nema-iq/connect` | opener → analyzer | the analyzer shows the button **Send results** and names the page it is linked to |
+| `nema-iq/results` | analyzer → opener, only when the user clicks **Send results** | `version`, `files`: `{ key, name, type, text }` for `json` (full results), `csv` and `report` (HTML) |
+| `nema-iq/received` | opener → analyzer | `ok` (true/false) and, if refused, `message` (shown to the user) |
+
+The opener should accept a message only if `event.source` is the tab it opened, `event.origin` is
+`https://yirmish.github.io` and the token is its own, and should use the exact origin as the target of its messages. The
+opener may be a page opened from disk (`file://`); such a page has no origin, so the results are then sent to the opening
+tab itself. The link needs `window.opener`: do not open the analyzer with `noopener`. The results JSON names the program
+version (`software`); a program that depends on the results should record it, because the address always serves the latest version.
+
 ## Files
 
 | File | Purpose |
@@ -169,7 +195,7 @@ protocol) can be written with `templates/profile_template.json` and loaded with 
 | `src/` | source code: `core.js` (DICOM reader and analysis), `report.js` (report), `ui.js` (interface), `template.html`, `profiles.js` (generated), `build.py`, `make_sources.py`, `test_core.js` |
 | `demo/` | demo dataset (digital phantom, ZIP of PET DICOM) and `make_demo.py`, which regenerates it |
 | `docs/` | example report (PDF) and page images of a digital phantom; `make_example.py` / `render_example.js` regenerate them; `social_preview.png` (repository card, `make_social_preview.py`) |
-| `tests/` | verification on digital phantoms with known ground truth (see *Tests*) |
+| `tests/` | verification on digital phantoms with known ground truth, browser test of the results link (see *Tests*) |
 | `.github/workflows/` | `tests.yml`: rebuild and checksum check, digital-phantom tests; `release.yml`: tag and GitHub release |
 | `CHANGELOG.md`, `LICENSE`, `CITATION.cff` | release notes, MIT licence, citation metadata |
 | `SHA256SUMS.txt` | SHA-256 checksums of all files |
@@ -224,6 +250,9 @@ completely inside it, both lung-slice options), noise, replicates, decay correct
 Implicit VR files, a series without spheres (must be refused) and the demo dataset, read from its ZIP file. `--jobs 1` runs the cases one after the other without
 worker processes. The digital phantom has no sphere walls and uses Gaussian noise
 instead of reconstructed noise.
+
+`node tests/link_check.js` (Playwright with Chromium) checks the results link: from a page opened from disk and from a web
+page, refusal and missing answer, and no messages without `?link`.
 
 GitHub Actions (`.github/workflows/tests.yml`) runs these tests on every push and pull request, and checks that
 `NEMA_IQ_Analyzer.html`, `src/profiles.js` and `SOURCES.md` are rebuilt identically from the sources and that
